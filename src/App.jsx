@@ -149,13 +149,11 @@ function Shell() {
           <button className="btn ghost menu" onClick={() => setNavOpen(true)} aria-label="Menu">☰</button>
           <h1>{VIEWS.find((v) => v.id === view)?.label}</h1>
           <div className="filters">
-            {view !== "reunioes" && (
-              <Seg
-                value={inst}
-                onChange={setInst}
-                options={[{ value: "", label: "Todos" }, ...(instances.data || []).map((i) => ({ value: i.slug, label: i.name }))]}
-              />
-            )}
+            <Seg
+              value={inst}
+              onChange={setInst}
+              options={[{ value: "", label: "Todos" }, ...(instances.data || []).map((i) => ({ value: i.slug, label: i.name }))]}
+            />
             {view !== "pend" && view !== "config" && (
               <>
                 <Seg value={period} onChange={setPeriod} options={PERIODS} />

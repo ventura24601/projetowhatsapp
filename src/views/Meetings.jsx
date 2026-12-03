@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { rpc } from "../api.js";
 import { ago, fmtDateTime, fmtDay, fmtNum, fmtTime } from "../lib/format.js";
 import { Card, Delta, Empty, ErrorBox, Kpi, Pill, Seg, useData } from "../components/ui.jsx";
@@ -27,7 +27,6 @@ const hm = (min) => (min == null ? "—" : `${Math.floor(min / 60)}h${String(Mat
 const pct = (n) => (n == null ? "—" : `${n}%`);
 const WEEKDAY = (iso) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short" }).replace(".", "");
 const KIND = { executivo: "Executivo", cliente: "Convidado", interno: "Interno" };
-const TEAMS = [{ value: "", label: "Todos" }, { value: "redes", label: "Redes" }, { value: "black", label: "Black" }];
 
 function DayChart({ rows }) {
   if (!rows.length) return <Empty>Nenhuma reunião no período.</Empty>;
@@ -58,9 +57,11 @@ function DayChart({ rows }) {
 
 export default function Meetings({ ctx }) {
   const [exec, setExec] = useState("");
-  const [team, setTeam] = useState("");
+  // O seletor Todos / Black / Redes do topo filtra pelo time do executivo (cadastrado em Cadastros → Reuniões).
+  const team = ctx.inst || "";
   const [filter, setFilter] = useState("todas");
   const [open, setOpen] = useState(null);
+  useEffect(() => setExec(""), [team]);
   const { data, error, loading } = useData(
     () => rpc("meet_dash", { p_from: ctx.from, p_to: ctx.to, p_executive: exec || null, p_team: team || null }),
     [ctx.from, ctx.to, exec, team]
@@ -89,7 +90,6 @@ export default function Meetings({ ctx }) {
       )}
 
       <div className="row wrap">
-        <Seg value={team} onChange={(v) => { setTeam(v); setExec(""); }} options={TEAMS} />
         <label className="row">Executivo
           <select className="input" value={exec} onChange={(e) => setExec(e.target.value)}>
             <option value="">Todos</option>
