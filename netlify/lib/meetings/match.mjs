@@ -50,7 +50,8 @@ export function scheduledFromEvent(ev, execEmail, cfg = DEFAULTS) {
     ev.hangoutLink ||
     (ev.conferenceData?.entryPoints || []).find((e) => e.entryPointType === "video" && /meet\.google\.com/.test(e.uri || ""))?.uri ||
     "";
-  const code = (meetUri.match(MEET_RE) || [])[1] || null;
+  // Link do Meet gerado pelo calendário; se não houver, um link colado no local ou na descrição do evento.
+  const code = (meetUri.match(MEET_RE) || [])[1] || (`${ev.location || ""} ${ev.description || ""}`.match(MEET_RE) || [])[1] || null;
   const otherText = [ev.location, ev.description, ...(ev.conferenceData?.entryPoints || []).map((e) => e.uri)].join(" ");
   const other = !code && OTHER_RE.test(otherText);
   if (!code && !other) return null;
@@ -156,10 +157,51 @@ export function auditMeetings({ scheduled, presences, executives, cfg = DEFAULTS
   const usedConferences = new Set();
   const rows = [];
 
-  for (const s of scheduled) {
+  // 1ª passada: presenças no link da agenda (mesmo código, dentro da janela).
+  const started = scheduled.filter((x) => Date.parse(x.start_at) <= t); // as que ainda não começaram ficam de fora
+  const matched = new Map();
+  for (const x of started) {
+    const lo = Date.parse(x.start_at) - cfg.match_before_min * MIN;
+    const hi = Date.parse(x.end_at) + cfg.match_after_min * MIN;
+    const evs = x.meeting_code
+      ? (byCode.get(x.meeting_code) || []).filter((p) => Date.parse(p.joined_at) <= hi && Date.parse(p.left_at) >= lo)
+      : [];
+    matched.set(x, evs);
+    for (const p of evs) if (p.conference_id) usedConferences.add(p.conference_id);
+  }
+  // 2ª passada: ninguém usou o link da agenda, mas o executivo estava, no início da reunião, numa outra sala com
+  // outras pessoas que não pertence a nenhum outro evento dele → a reunião foi feita em outro link (gerado por ele).
+  const byConfAll = new Map();
+  for (const p of presences) {
+    if (!p.conference_id) continue;
+    if (!byConfAll.has(p.conference_id)) byConfAll.set(p.conference_id, []);
+    byConfAll.get(p.conference_id).push(p);
+  }
+  const altLink = new Map();
+  for (const x of started) {
+    if (matched.get(x).length || x.link_kind === "externo") continue;
+    const me = x.executive_email.toLowerCase();
+    const start = Date.parse(x.start_at);
+    const wLo = start - 15 * MIN;
+    const wHi = Math.min(Date.parse(x.end_at), start + 30 * MIN);
+    let best = null;
+    for (const [conf, list] of byConfAll) {
+      if (usedConferences.has(conf)) continue;
+      const mine = list.filter((p) => (p.identifier || "").toLowerCase() === me);
+      if (!mine.length || list.length === mine.length) continue; // precisa ter o executivo e mais alguém
+      const ov = mine.reduce((n, p) => n + Math.max(0, Math.min(wHi, Date.parse(p.left_at)) - Math.max(wLo, Date.parse(p.joined_at))), 0);
+      if (ov >= 5 * MIN && (!best || ov > best.ov)) best = { conf, list, ov };
+    }
+    if (best) {
+      usedConferences.add(best.conf);
+      matched.set(x, best.list);
+      altLink.set(x, { code: best.list[0].meeting_code || null, organizer: best.list[0].organizer_email || null });
+    }
+  }
+
+  for (const s of started) {
     const start = Date.parse(s.start_at);
     const end = Date.parse(s.end_at);
-    if (start > t) continue; // ainda não começou
     const exec = s.executive_email.toLowerCase();
     const clientNames = (s.clients || []).map((c) => c.name || c.email).join(", ");
     const base = {
@@ -175,12 +217,8 @@ export function auditMeetings({ scheduled, presences, executives, cfg = DEFAULTS
       late_min: null,
       together_min: 0,
     };
-    const lo = start - cfg.match_before_min * MIN;
-    const hi = end + cfg.match_after_min * MIN;
-    const events = s.meeting_code
-      ? (byCode.get(s.meeting_code) || []).filter((p) => Date.parse(p.joined_at) <= hi && Date.parse(p.left_at) >= lo)
-      : [];
-    for (const p of events) if (p.conference_id) usedConferences.add(p.conference_id);
+    const events = matched.get(s);
+    const alt = altLink.get(s) || null;
     const recent = t - end < cfg.pending_hours * 3600e3;
 
     if (s.link_kind === "externo" || (s.external_org && !events.length)) {
@@ -211,8 +249,39 @@ export function auditMeetings({ scheduled, presences, executives, cfg = DEFAULTS
       late: lateMs != null && lateMs > cfg.late_tolerance_min * MIN,
       late_min: lateMs != null ? Math.max(0, Math.round(lateMs / MIN)) : null,
       together_min: togetherMin,
-      details: { code: s.meeting_code, participants: m.participants },
+      details: { code: s.meeting_code, participants: m.participants, ...(alt ? { alt_link: alt } : {}) },
     });
+  }
+
+  // Falta, mas o executivo estava em outra sala do Meet no mesmo horário: registra onde, para quem for conferir.
+  const ABSENT = new Set(["EXECUTIVO_FALTOU", "NINGUEM_ENTROU", "PENDENTE"]);
+  const execPres = new Map();
+  for (const p of presences) {
+    const id = (p.identifier || "").toLowerCase();
+    if (!id) continue;
+    if (!execPres.has(id)) execPres.set(id, []);
+    execPres.get(id).push(p);
+  }
+  for (const row of rows) {
+    if (!ABSENT.has(row.status)) continue;
+    const s = scheduled.find((x) => `${x.executive_id}|${x.event_id}` === row.audit_key);
+    if (!s) continue;
+    // Onde o executivo estava no começo da reunião (de 5 min antes até 30 min depois do início).
+    const start = Date.parse(s.start_at) - 5 * MIN;
+    const end = Math.min(Date.parse(s.end_at), Date.parse(s.start_at) + 30 * MIN);
+    const byConf = new Map();
+    for (const p of execPres.get(s.executive_email.toLowerCase()) || []) {
+      if (p.meeting_code && p.meeting_code === s.meeting_code) continue;
+      const ov = Math.min(end, Date.parse(p.left_at)) - Math.max(start, Date.parse(p.joined_at));
+      if (ov <= 0) continue;
+      const c = byConf.get(p.conference_id || p.meeting_code) || { organizer: p.organizer_email || null, code: p.meeting_code || null, ms: 0 };
+      c.ms += ov;
+      byConf.set(p.conference_id || p.meeting_code, c);
+    }
+    const best = [...byConf.values()].sort((a, b) => b.ms - a.ms)[0];
+    if (best && best.ms >= 5 * MIN) {
+      row.details = { ...(row.details || {}), elsewhere: { organizer: best.organizer, code: best.code, minutes: Math.round(best.ms / MIN) } };
+    }
   }
 
   // Reuniões do log criadas por um executivo, com cliente presente, que não estão em nenhuma agenda.

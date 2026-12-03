@@ -155,7 +155,12 @@ export default function Meetings({ ctx }) {
                         <td className="nowrap">{WEEKDAY(m.start_at)} {fmtDateTime(m.start_at)}</td>
                         <td>{m.executive}</td>
                         <td><b>{m.title}</b><div className="sub">{m.clients || "—"}</div></td>
-                        <td><Pill cls={st.cls}>{st.label}</Pill>{m.reason && <div className="sub">{m.reason}</div>}</td>
+                        <td>
+                          <Pill cls={st.cls}>{st.label}</Pill>
+                          {m.reason && <div className="sub">{m.reason}</div>}
+                          {m.alt_link && <div className="sub" title="Ninguém usou o link da agenda; a reunião aconteceu em outro link do Meet no mesmo horário.">↪ feita em outro link{m.alt_link.organizer ? ` (de ${m.alt_link.organizer.split("@")[0]})` : ""}</div>}
+                          {m.elsewhere && <div className="sub" title="O executivo não entrou no link da agenda, mas estava em outra sala do Meet no mesmo horário.">↪ estava em outra sala{m.elsewhere.organizer ? ` (de ${m.elsewhere.organizer.split("@")[0]})` : ""} · {m.elsewhere.minutes} min</div>}
+                        </td>
                         <td>{m.exec_joined_at ? fmtTime(m.exec_joined_at) : "—"}{m.late && <> <Pill cls="p-a">+{m.late_min} min</Pill></>}</td>
                         <td>{m.together_min ? `${m.together_min} min` : "—"}</td>
                       </tr>
@@ -167,6 +172,12 @@ export default function Meetings({ ctx }) {
                                 {m.participants.map((x, i) => <li key={i}><b>{x.name}</b> · {KIND[x.kind] || x.kind} · {x.minutes} min na sala</li>)}
                               </ul>
                             ) : <span className="sub">Nenhum registro de presença no Meet para esta reunião.</span>}
+                            {m.elsewhere && (
+                              <div className="callout">
+                                No horário, {m.executive} estava em outra sala do Meet{m.elsewhere.organizer ? <> criada por <b>{m.elsewhere.organizer}</b></> : ""} por {m.elsewhere.minutes} min (código {m.elsewhere.code || "—"}).
+                                O link da agenda não foi usado por ela/ele.
+                              </div>
+                            )}
                             <div className="sub">Agendada {fmtTime(m.start_at)}–{fmtTime(m.end_at)}</div>
                           </td>
                         </tr>

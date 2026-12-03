@@ -134,6 +134,33 @@ test("todas as reuniões: evento interno conta e colega na sala é o outro lado;
   assert.equal(runAll([])[0].status, "NINGUEM_ENTROU");
 });
 
+test("falta com o executivo em outra sala no mesmo horário fica registrada; link colado na descrição vale", () => {
+  const [r] = run([
+    pres("dono@clinicax.com", "10:01", "10:02", { is_external: true }),
+    pres(EXEC.email, "09:56", "10:28", { conference_id: "outra", meeting_code: "zzzzzzzzzz", organizer_email: "miguel@icomtv.com.br" }),
+  ]);
+  assert.equal(r.status, "EXECUTIVO_FALTOU");
+  assert.deepEqual(r.details.elsewhere, { organizer: "miguel@icomtv.com.br", code: "zzzzzzzzzz", minutes: 32 });
+  const ev = {
+    id: "d1", status: "confirmed", summary: "Reunião", description: "Entre pelo link meet.google.com/abc-defg-hij",
+    start: { dateTime: "2026-11-25T10:00:00-03:00" }, end: { dateTime: "2026-11-25T11:00:00-03:00" }, organizer: { email: EXEC.email, self: true },
+  };
+  assert.equal(scheduledFromEvent(ev, EXEC.email, ALL).meeting_code, "abcdefghij");
+});
+
+test("link gerado pelo executivo: ninguém no link da agenda, executivo com cliente em outra sala dele = realizada em outro link", () => {
+  const rows = run([
+    pres(EXEC.email, "10:02", "10:45", { conference_id: "minha", meeting_code: "zzzzzzzzzz" }),
+    pres("dono@clinicax.com", "10:03", "10:45", { conference_id: "minha", meeting_code: "zzzzzzzzzz", is_external: true }),
+  ]);
+  assert.equal(rows.length, 1); // não vira também "fora da agenda"
+  assert.equal(rows[0].status, "REALIZADA");
+  assert.equal(rows[0].together_min, 42);
+  assert.deepEqual(rows[0].details.alt_link, { code: "zzzzzzzzzz", organizer: EXEC.email });
+  // sala só com o executivo não conta
+  assert.equal(run([pres(EXEC.email, "10:02", "10:45", { conference_id: "minha", meeting_code: "zzzzzzzzzz" })])[0].status, "NINGUEM_ENTROU");
+});
+
 test("reunião fora da agenda: criada pelo executivo, com cliente, sem evento", () => {
   const rows = run([
     pres(EXEC.email, "15:00", "15:40", { conference_id: "conf9", meeting_code: "zzzzzzzzzz" }),
