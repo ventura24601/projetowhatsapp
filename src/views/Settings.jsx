@@ -350,7 +350,8 @@ function IgnoredMessages() {
   );
 }
 
-const EMPTY_EXEC = { name: "", email: "", active: true };
+const EMPTY_EXEC = { name: "", email: "", active: true, team: "" };
+const TEAM_LABEL = { redes: "Redes", black: "Black" };
 const splitList = (v) => (Array.isArray(v) ? v : String(v || "").split(/[\n,;]+/)).map((x) => x.trim()).filter(Boolean);
 const logLine = (at, r) => {
   if (!at) return "nunca rodou";
@@ -377,7 +378,7 @@ function MeetSettings() {
     e.preventDefault();
     setSaving(true);
     try {
-      await rpc("meet_admin_save_settings", { p: { internal_domains: splitList(v.internal_domains), late_tolerance_min: v.late_tolerance_min, min_meeting_min: v.min_meeting_min, match_before_min: v.match_before_min, match_after_min: v.match_after_min } });
+      await rpc("meet_admin_save_settings", { p: { internal_domains: splitList(v.internal_domains), late_tolerance_min: v.late_tolerance_min, min_meeting_min: v.min_meeting_min, match_before_min: v.match_before_min, match_after_min: v.match_after_min, all_meetings: v.all_meetings } });
       setF(null);
       d.reload();
       setMsg("Configuração salva.");
@@ -401,11 +402,12 @@ function MeetSettings() {
           {execs.length === 0 ? <Empty>Cadastre os executivos (nome e e-mail do Google Workspace).</Empty> : (
             <div className="table-wrap">
               <table className="tbl">
-                <thead><tr><th>Nome</th><th>E-mail</th><th>Reuniões 30d</th><th>Faltas 30d</th><th /></tr></thead>
+                <thead><tr><th>Nome</th><th>Time</th><th>E-mail</th><th>Reuniões 30d</th><th>Faltas 30d</th><th /></tr></thead>
                 <tbody>
                   {execs.map((x) => (
                     <tr key={x.id} className={x.active ? "" : "muted"}>
                       <td><b>{x.name}</b>{!x.active && <div className="sub">inativo</div>}</td>
+                      <td>{TEAM_LABEL[x.team] || "—"}</td>
                       <td className="mono">{x.email}</td>
                       <td>{fmtNum(x.meetings_30d)}</td>
                       <td>{x.missed_30d ? <Pill cls="p-r">{x.missed_30d}</Pill> : "0"}</td>
@@ -428,6 +430,8 @@ function MeetSettings() {
               <textarea className="input mono" rows="3" value={v.internal_domains} onChange={(e) => set({ internal_domains: e.target.value })} />
               <span className="sub">Convidados desses domínios são funcionários, não clientes.</span>
             </label>
+            <label className="check"><input type="checkbox" checked={v.all_meetings !== false} onChange={(e) => set({ all_meetings: e.target.checked })} /> Contar todas as reuniões com Meet do executivo</label>
+            <span className="sub">Desmarcado: só conta reunião com convidado de fora dos domínios internos (cliente convidado pela agenda).</span>
             <div className="row wrap">
               <label>Tolerância de atraso (min)<input className="input" type="number" min="0" value={v.late_tolerance_min} onChange={(e) => set({ late_tolerance_min: e.target.value })} /></label>
               <label>Tempo mínimo juntos (min)<input className="input" type="number" min="1" value={v.min_meeting_min} onChange={(e) => set({ min_meeting_min: e.target.value })} /></label>
@@ -471,6 +475,13 @@ function ExecForm({ value, onClose, onSaved }) {
       <form className="form" onSubmit={save}>
         <ErrorBox error={err} />
         <label>Nome<input className="input" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <label>Time
+          <select className="input" value={f.team || ""} onChange={(e) => setF({ ...f, team: e.target.value })}>
+            <option value="">—</option>
+            <option value="redes">Redes</option>
+            <option value="black">Black</option>
+          </select>
+        </label>
         <label>E-mail do Google Workspace<input className="input" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
         <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Ativo</label>
         <div className="form-actions">

@@ -10,7 +10,17 @@ export function serviceAccount() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
   if (!raw) return null;
   const text = raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8");
-  const j = JSON.parse(text);
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    // Alguns leitores de .env transformam o "\n" da chave em quebra de linha real, o que invalida o JSON.
+    try {
+      j = JSON.parse(text.replace(/\r?\n/g, "\\n"));
+    } catch {
+      throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON não é um JSON válido (cole o conteúdo do arquivo da chave inteiro)");
+    }
+  }
   if (!j.client_email || !j.private_key) throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON sem client_email/private_key");
   return { email: j.client_email, key: j.private_key.replace(/\\n/g, "\n"), tokenUri: j.token_uri || "https://oauth2.googleapis.com/token" };
 }
@@ -80,7 +90,8 @@ export function presenceFromActivity(item, ev) {
     device_type: p.device_type || null,
     endpoint_id: p.endpoint_id || null,
     duration_seconds: dur,
-    joined_at: new Date(left.getTime() - dur * 1000).toISOString(),
+    // start_timestamp_seconds é o horário exato de entrada; sem ele, entrada = saída − duração.
+    joined_at: (p.start_timestamp_seconds ? new Date(Number(p.start_timestamp_seconds) * 1000) : new Date(left.getTime() - dur * 1000)).toISOString(),
     left_at: left.toISOString(),
     raw: p,
   };

@@ -132,16 +132,16 @@ export async function seedDemo(db, { days = 14 } = {}) {
 
 // Reuniões simuladas dos executivos (página Reuniões).
 const EXECS = [
-  { name: "Rafael Torres", email: "rafael@icomtv.com.br", miss: 0.04 },
-  { name: "Juliana Alves", email: "juliana@icomtv.com.br", miss: 0.12 },
-  { name: "Marcos Vieira", email: "marcos@icomtv.com.br", miss: 0.25 },
+  { name: "Rafael Torres", email: "rafael@icomtv.com.br", miss: 0.04, team: "redes" },
+  { name: "Juliana Alves", email: "juliana@icomtv.com.br", miss: 0.12, team: "redes" },
+  { name: "Marcos Vieira", email: "marcos@icomtv.com.br", miss: 0.25, team: "black" },
 ];
 const MEET_CLIENTS = ["Clínica Sorriso", "Odonto Prime", "Instituto Visão", "Clínica Bem Estar", "Dermacare", "OrtoVida", "Clínica Vitta", "Hospital Dia"];
 async function seedMeetings(db, days) {
   const now = Date.now();
   const rows = [];
   for (const e of EXECS) {
-    const { id } = await rpc(db, "meet_admin_save_executive", { p: { name: e.name, email: e.email } });
+    const { id } = await rpc(db, "meet_admin_save_executive", { p: { name: e.name, email: e.email, team: e.team } });
     for (let d = days; d >= 0; d--) {
       const day = new Date(now - d * 864e5);
       const dow = new Date(day.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" })).getDay();

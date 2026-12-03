@@ -8,7 +8,8 @@ import { createLocalDb, asUser, rpc, DEMO_USER } from "./pg-local.mjs";
 
 const EXEC = { id: "e1", name: "Ana Exec", email: "ana@icomtv.com.br", active: true };
 const OTHER = { id: "e2", name: "Bruno Exec", email: "bruno@icomtv.com.br", active: true };
-const CFG = { internal_domains: ["icomtv.com.br"] };
+const CFG = { internal_domains: ["icomtv.com.br"], all_meetings: false };
+const ALL = { internal_domains: ["icomtv.com.br"], all_meetings: true };
 const NOW = new Date("2026-11-30T12:00:00-03:00");
 const T = (hhmm, day = "2026-11-25") => new Date(`${day}T${hhmm}:00-03:00`).toISOString();
 
@@ -115,6 +116,24 @@ test("executivo faltou, entrou depois que o cliente saiu, e reunião curta", () 
   assert.equal(c.together_min, 5);
 });
 
+test("todas as reuniões: evento interno conta e colega na sala é o outro lado; bloqueios sem Meet e foco ficam de fora", () => {
+  const ev = {
+    id: "i1", status: "confirmed", summary: "Reunião Pró Sorriso", hangoutLink: "https://meet.google.com/abc-defg-hij",
+    start: { dateTime: "2026-11-25T10:00:00-03:00" }, end: { dateTime: "2026-11-25T11:00:00-03:00" },
+    organizer: { email: EXEC.email, self: true }, attendees: [{ email: EXEC.email, self: true }, { email: "carla@icomtv.com.br", displayName: "Carla" }],
+  };
+  const s = scheduledFromEvent(ev, EXEC.email, ALL);
+  assert.equal(s.clients[0].email, "carla@icomtv.com.br");
+  assert.equal(scheduledFromEvent({ ...ev, attendees: undefined }, EXEC.email, ALL).clients.length, 0);
+  assert.equal(scheduledFromEvent({ ...ev, hangoutLink: undefined }, EXEC.email, ALL), null);
+  assert.equal(scheduledFromEvent({ ...ev, eventType: "focusTime" }, EXEC.email, ALL), null);
+  const sc = [sched({ clients: [] })];
+  const runAll = (ps) => auditMeetings({ scheduled: sc, presences: ps, executives: [EXEC], cfg: ALL, now: NOW });
+  assert.equal(runAll([pres(EXEC.email, "10:00", "10:40"), pres("carla@icomtv.com.br", "10:00", "10:40")])[0].status, "REALIZADA");
+  assert.equal(runAll([pres("carla@icomtv.com.br", "10:00", "10:40")])[0].status, "EXECUTIVO_FALTOU");
+  assert.equal(runAll([])[0].status, "NINGUEM_ENTROU");
+});
+
 test("reunião fora da agenda: criada pelo executivo, com cliente, sem evento", () => {
   const rows = run([
     pres(EXEC.email, "15:00", "15:40", { conference_id: "conf9", meeting_code: "zzzzzzzzzz" }),
@@ -136,6 +155,11 @@ test("parser do log: entrada = saída − duração; código normalizado", () =>
   assert.equal(p.joined_at, "2026-11-25T13:00:00.000Z");
   assert.equal(p.meeting_code, "abcdefghij");
   assert.equal(p.identifier, "ana@icomtv.com.br");
+  const p2 = presenceFromActivity(
+    { id: { time: "2026-11-25T13:50:00.000Z" } },
+    { name: "call_ended", parameters: [{ name: "duration_seconds", intValue: "3000" }, { name: "start_timestamp_seconds", intValue: String(Date.parse("2026-11-25T13:01:00Z") / 1000) }] },
+  );
+  assert.equal(p2.joined_at, "2026-11-25T13:01:00.000Z");
 });
 
 test("relatório: presença, faltas, ranking e semana segunda a domingo", () => {
@@ -197,6 +221,12 @@ test("banco: grava presenças, agenda e auditoria de forma idempotente; config p
   assert.equal(dash.executives[0].faltas, 1);
   assert.equal(dash.meetings.length, 3);
   assert.equal(dash.by_day[0].faltas, 1);
+  await rpc(db, "meet_admin_save_executive", { p: { id: ex.id, name: "Ana Exec", email: "ana@icomtv.com.br", team: "redes" } });
+  assert.equal((await rpc(db, "meet_dash", { p_from: from, p_to: to, p_team: "black" })).meetings.length, 0);
+  assert.equal((await rpc(db, "meet_dash", { p_from: from, p_to: to, p_team: "redes" })).meetings.length, 3);
+  await rpc(db, "meet_admin_save_settings", { p: { all_meetings: false } });
+  assert.equal((await rpc(db, "meet_runtime")).settings.all_meetings, false);
   const adm = await rpc(db, "meet_admin_get");
+  assert.equal(adm.executives[0].team, "redes");
   assert.equal(adm.executives[0].meetings_30d >= 0, true);
 });

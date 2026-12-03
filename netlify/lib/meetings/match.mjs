@@ -8,7 +8,11 @@ export const DEFAULTS = {
   match_before_min: 30,
   match_after_min: 60,
   pending_hours: 6,
+  // true = todas as reuniões com Meet da agenda do executivo contam (qualquer outra pessoa na sala é o "outro lado");
+  // false = só reuniões com convidado de fora dos domínios internos (cliente).
+  all_meetings: true,
 };
+const SKIP_TYPES = new Set(["focusTime", "outOfOffice", "workingLocation", "birthday", "fromGmail"]);
 
 const MIN = 60e3;
 const domainOf = (email) => (email && email.includes("@") ? email.split("@").pop().toLowerCase() : null);
@@ -24,9 +28,11 @@ const OTHER_RE = /(zoom\.us\/|teams\.microsoft\.com|teams\.live\.com|webex\.com|
 
 // Evento da agenda → reunião com cliente (ou null se não for).
 export function scheduledFromEvent(ev, execEmail, cfg = DEFAULTS) {
+  cfg = { ...DEFAULTS, ...cfg };
   const domains = cfg.internal_domains;
   const me = execEmail.toLowerCase();
   if (ev.status === "cancelled") return null;
+  if (SKIP_TYPES.has(ev.eventType)) return null;
   if (!ev.start?.dateTime || !ev.end?.dateTime) return null; // dia inteiro
   const attendees = (ev.attendees || []).filter((a) => !a.resource);
   const organizer = (ev.organizer?.email || "").toLowerCase();
@@ -35,8 +41,10 @@ export function scheduledFromEvent(ev, execEmail, cfg = DEFAULTS) {
   if (!isOrganizer && (!self || self.responseStatus === "declined")) return null;
   if (isOrganizer && self?.responseStatus === "declined") return null;
 
-  const clients = attendees.filter((a) => a.email && !isInternal(a.email, domains));
-  if (!clients.length) return null;
+  const external = attendees.filter((a) => a.email && !isInternal(a.email, domains));
+  if (!external.length && !cfg.all_meetings) return null;
+  // Quem aparece como "cliente(s)": os convidados de fora; se não houver, os demais convidados.
+  const clients = external.length ? external : attendees.filter((a) => a.email && !a.self && a.email.toLowerCase() !== me);
 
   const meetUri =
     ev.hangoutLink ||
@@ -93,6 +101,7 @@ export function intersect(a, b) {
 export function participantKind(p, execEmail, cfg = DEFAULTS) {
   const id = (p.identifier || "").toLowerCase();
   if (id && id === execEmail.toLowerCase()) return "executivo";
+  if (cfg.all_meetings !== false) return "cliente"; // todas as reuniões: qualquer outra pessoa é o outro lado
   if (p.identifier_type === "phone_number" || /phone/i.test(p.identifier_type || "") || /phone|pstn|dial/i.test(p.device_type || "")) return "cliente";
   if (p.is_external) return "cliente";
   if (!id) return "cliente"; // convidado anônimo (sem conta Google)
