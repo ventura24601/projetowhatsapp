@@ -9,7 +9,9 @@
     "dev:web": "vite",
     "build": "vite build",
     "test": "node --test scripts/*.test.mjs",
-    "seed": "node scripts/seed.mjs"
+    "seed": "node scripts/seed.mjs",
+    "reunioes": "node --env-file=.env scripts/meetings.mjs",
+    "relatorio_reunioes": "node --env-file=.env scripts/meetings.mjs relatorio"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.7.0",

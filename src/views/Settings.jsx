@@ -9,6 +9,7 @@ const TABS = [
   { value: "novos", label: "Números não cadastrados" },
   { value: "sla", label: "Expediente e SLA" },
   { value: "ignorar", label: "Mensagens ignoradas" },
+  { value: "reunioes", label: "Reuniões (Meet)" },
   { value: "users", label: "Usuários" },
 ];
 
@@ -32,6 +33,7 @@ export default function Settings({ ctx }) {
       {tab === "novos" && <Unknown ctx={ctx} />}
       {tab === "sla" && <SlaSettings />}
       {tab === "ignorar" && <IgnoredMessages />}
+      {tab === "reunioes" && <MeetSettings />}
       {tab === "users" && <Users />}
     </div>
   );
@@ -345,6 +347,161 @@ function IgnoredMessages() {
         )}
       </Card>
     </>
+  );
+}
+
+const EMPTY_EXEC = { name: "", email: "", active: true };
+const splitList = (v) => (Array.isArray(v) ? v : String(v || "").split(/[\n,;]+/)).map((x) => x.trim()).filter(Boolean);
+const logLine = (at, r) => {
+  if (!at) return "nunca rodou";
+  const parts = [ago(at)];
+  if (r?.error) parts.push(`erro: ${r.error}`);
+  else if (r) parts.push(Object.entries(r).filter(([, x]) => typeof x !== "object").map(([k, x]) => `${k}: ${x}`).join(" · "));
+  return parts.join(" — ");
+};
+
+// Monitor de reuniões dos executivos (Google Meet): executivos, domínios, destinatários e regras.
+function MeetSettings() {
+  const d = useData(() => rpc("meet_admin_get"), []);
+  const [f, setF] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [saving, setSaving] = useState(false);
+  if (d.error) return <ErrorBox error={d.error} />;
+  if (!d.data) return <Empty>Carregando…</Empty>;
+  const s = d.data.settings;
+  const v = f || { ...s, internal_domains: s.internal_domains.join("\n"), recipients: s.recipients.join("\n") };
+  const set = (patch) => setF({ ...v, ...patch });
+
+  async function save(e) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await rpc("meet_admin_save_settings", { p: { ...v, internal_domains: splitList(v.internal_domains), recipients: splitList(v.recipients) } });
+      setF(null);
+      d.reload();
+      setMsg("Configuração salva.");
+    } catch (e2) {
+      setMsg(`Erro: ${e2.message}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const execs = d.data.executives;
+  return (
+    <>
+      <p className="note">
+        Cruza a agenda de cada executivo com o log de presença do Google Meet (só metadados: quem entrou, quando e por quanto
+        tempo — nada é gravado). Sincroniza todo dia às 7h (reprocessando 3 dias) e envia o relatório da semana anterior
+        toda segunda às 8h.
+      </p>
+      <div className="grid g2">
+        <Card title={`${execs.filter((x) => x.active).length} executivos monitorados`} action={<button className="btn" onClick={() => setEdit(EMPTY_EXEC)}>+ Novo executivo</button>}>
+          {execs.length === 0 ? <Empty>Cadastre os executivos (nome e e-mail do Google Workspace).</Empty> : (
+            <div className="table-wrap">
+              <table className="tbl">
+                <thead><tr><th>Nome</th><th>E-mail</th><th>Reuniões 30d</th><th>Faltas 30d</th><th /></tr></thead>
+                <tbody>
+                  {execs.map((x) => (
+                    <tr key={x.id} className={x.active ? "" : "muted"}>
+                      <td><b>{x.name}</b>{!x.active && <div className="sub">inativo</div>}</td>
+                      <td className="mono">{x.email}</td>
+                      <td>{fmtNum(x.meetings_30d)}</td>
+                      <td>{x.missed_30d ? <Pill cls="p-r">{x.missed_30d}</Pill> : "0"}</td>
+                      <td><button className="btn small ghost" onClick={() => setEdit(x)}>Editar</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="sub" style={{ marginTop: 12 }}>
+            Última sincronização: {logLine(s.last_sync_at, s.last_sync_result)}<br />
+            Último relatório: {logLine(s.last_report_at, s.last_report_result)}<br />
+            Presenças no banco: {fmtNum(d.data.presences)}
+          </div>
+        </Card>
+        <Card title="Configuração">
+          <form className="form" onSubmit={save}>
+            {msg && <div className="callout">{msg}</div>}
+            <label>Domínios internos (um por linha)
+              <textarea className="input mono" rows="3" value={v.internal_domains} onChange={(e) => set({ internal_domains: e.target.value })} />
+              <span className="sub">Convidados desses domínios são funcionários, não clientes.</span>
+            </label>
+            <label>Destinatários do relatório (WhatsApp, um por linha)
+              <textarea className="input mono" rows="3" placeholder="11999998888" value={v.recipients} onChange={(e) => set({ recipients: e.target.value })} />
+            </label>
+            <div className="row wrap">
+              <label>Enviar por
+                <select className="input" value={v.delivery} onChange={(e) => set({ delivery: e.target.value })}>
+                  <option value="zapi">WhatsApp (Z-API)</option>
+                  <option value="webhook">Webhook do relatório (n8n)</option>
+                </select>
+              </label>
+              {v.delivery === "zapi" && (
+                <label>Número que envia
+                  <select className="input" value={v.send_instance} onChange={(e) => set({ send_instance: e.target.value })}>
+                    <option value="black">Black</option>
+                    <option value="redes">Redes</option>
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="row wrap">
+              <label>Tolerância de atraso (min)<input className="input" type="number" min="0" value={v.late_tolerance_min} onChange={(e) => set({ late_tolerance_min: e.target.value })} /></label>
+              <label>Tempo mínimo juntos (min)<input className="input" type="number" min="1" value={v.min_meeting_min} onChange={(e) => set({ min_meeting_min: e.target.value })} /></label>
+            </div>
+            <div className="row wrap">
+              <label>Janela antes do início (min)<input className="input" type="number" min="0" value={v.match_before_min} onChange={(e) => set({ match_before_min: e.target.value })} /></label>
+              <label>Janela depois do fim (min)<input className="input" type="number" min="0" value={v.match_after_min} onChange={(e) => set({ match_after_min: e.target.value })} /></label>
+            </div>
+            <label className="check"><input type="checkbox" checked={v.report_enabled} onChange={(e) => set({ report_enabled: e.target.checked })} /> Enviar relatório semanal (segunda 8h)</label>
+            <div className="form-actions"><button className="btn" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button></div>
+          </form>
+        </Card>
+      </div>
+      {edit && <ExecForm value={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); d.reload(); }} />}
+    </>
+  );
+}
+
+function ExecForm({ value, onClose, onSaved }) {
+  const [f, setF] = useState(value);
+  const [err, setErr] = useState(null);
+  async function save(e) {
+    e.preventDefault();
+    try {
+      await rpc("meet_admin_save_executive", { p: f });
+      onSaved();
+    } catch (e2) {
+      setErr(e2.message);
+    }
+  }
+  async function remove() {
+    if (!confirm(`Remover ${f.name}? O histórico de reuniões dele também é apagado.`)) return;
+    try {
+      await rpc("meet_admin_delete_executive", { p_id: f.id });
+      onSaved();
+    } catch (e2) {
+      setErr(e2.message);
+    }
+  }
+  return (
+    <Modal title={f.id ? `Editar · ${f.name}` : "Novo executivo"} onClose={onClose}>
+      <form className="form" onSubmit={save}>
+        <ErrorBox error={err} />
+        <label>Nome<input className="input" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <label>E-mail do Google Workspace<input className="input" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
+        <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Ativo</label>
+        <div className="form-actions">
+          {f.id && <button type="button" className="btn danger ghost" onClick={remove}>Remover</button>}
+          <span className="grow" />
+          <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn">Salvar</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
