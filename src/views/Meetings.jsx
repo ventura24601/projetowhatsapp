@@ -13,6 +13,7 @@ export const STATUS = {
   NINGUEM_ENTROU: { label: "Ninguém entrou", cls: "p-r" },
   SEM_DADOS: { label: "Sem dados", cls: "p-n" },
   PENDENTE: { label: "Pendente", cls: "p-n" },
+  INTERNA: { label: "Interna", cls: "p-n" },
 };
 const FILTERS = [
   { value: "todas", label: "Todas", test: () => true },
@@ -84,6 +85,13 @@ export default function Meetings({ ctx }) {
         sem dados − pendentes). Atualiza todo dia às 7h.
         {sync && <> Última atualização: <b>{sync.at ? ago(sync.at) : "ainda não rodou"}</b>{sync.result?.error && <> — <span className="bad-t">erro: {sync.result.error}</span></>}.</>}
       </p>
+
+      {sync?.internal > 0 && (
+        <div className="sub">
+          🏢 {fmtNum(sync.internal)} reunião(ões) interna(s) no período ficaram fora dos números (mais de {sync.internal_rule?.max ?? 4} pessoas
+          @{sync.internal_rule?.domain || "icommarketing.com.br"}). A regra fica em Cadastros → Reuniões (Meet).
+        </div>
+      )}
 
       {sync && !sync.executives && (
         <div className="callout">Nenhum executivo cadastrado. Cadastre em Cadastros → Reuniões (Meet).</div>

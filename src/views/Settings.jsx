@@ -378,7 +378,7 @@ function MeetSettings() {
     e.preventDefault();
     setSaving(true);
     try {
-      await rpc("meet_admin_save_settings", { p: { internal_domains: splitList(v.internal_domains), late_tolerance_min: v.late_tolerance_min, min_meeting_min: v.min_meeting_min, match_before_min: v.match_before_min, match_after_min: v.match_after_min, all_meetings: v.all_meetings } });
+      await rpc("meet_admin_save_settings", { p: { internal_domains: splitList(v.internal_domains), late_tolerance_min: v.late_tolerance_min, min_meeting_min: v.min_meeting_min, match_before_min: v.match_before_min, match_after_min: v.match_after_min, all_meetings: v.all_meetings, internal_meeting_domain: v.internal_meeting_domain, internal_meeting_max: v.internal_meeting_max } });
       setF(null);
       d.reload();
       setMsg("Configuração salva.");
@@ -432,6 +432,11 @@ function MeetSettings() {
             </label>
             <label className="check"><input type="checkbox" checked={v.all_meetings !== false} onChange={(e) => set({ all_meetings: e.target.checked })} /> Contar todas as reuniões com Meet do executivo</label>
             <span className="sub">Desmarcado: só conta reunião com convidado de fora dos domínios internos (cliente convidado pela agenda).</span>
+            <div className="row wrap">
+              <label>Reunião interna: mais de (pessoas)<input className="input" type="number" min="0" value={v.internal_meeting_max ?? 4} onChange={(e) => set({ internal_meeting_max: e.target.value })} /></label>
+              <label>com e-mail @<input className="input mono" value={v.internal_meeting_domain ?? "icommarketing.com.br"} onChange={(e) => set({ internal_meeting_domain: e.target.value })} /></label>
+            </div>
+            <span className="sub">Reuniões assim (contando convidados da agenda ou quem entrou na sala) ficam fora de todas as métricas. Use 0 para desligar.</span>
             <div className="row wrap">
               <label>Tolerância de atraso (min)<input className="input" type="number" min="0" value={v.late_tolerance_min} onChange={(e) => set({ late_tolerance_min: e.target.value })} /></label>
               <label>Tempo mínimo juntos (min)<input className="input" type="number" min="1" value={v.min_meeting_min} onChange={(e) => set({ min_meeting_min: e.target.value })} /></label>

@@ -8,6 +8,7 @@ export const STATUS = {
   NINGUEM_ENTROU: "❌ Ninguém entrou",
   SEM_DADOS: "❔ Sem dados",
   PENDENTE: "⏳ Pendente",
+  INTERNA: "🏢 Interna",
 };
 const DOW = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const brt = (iso) => new Date(Date.parse(iso) - 3 * 3600e3);

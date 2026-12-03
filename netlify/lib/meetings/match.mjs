@@ -11,7 +11,12 @@ export const DEFAULTS = {
   // true = todas as reuniões com Meet da agenda do executivo contam (qualquer outra pessoa na sala é o "outro lado");
   // false = só reuniões com convidado de fora dos domínios internos (cliente).
   all_meetings: true,
+  // Reunião interna: mais de N pessoas com e-mail deste domínio (na agenda ou na sala) → fica fora das métricas.
+  internal_meeting_domain: "icommarketing.com.br",
+  internal_meeting_max: 4,
 };
+const domainCount = (emails, domain) =>
+  domain ? new Set(emails.map((e) => (e || "").toLowerCase()).filter((e) => e.endsWith(`@${domain.toLowerCase()}`))).size : 0;
 const SKIP_TYPES = new Set(["focusTime", "outOfOffice", "workingLocation", "birthday", "fromGmail"]);
 
 const MIN = 60e3;
@@ -68,6 +73,7 @@ export function scheduledFromEvent(ev, execEmail, cfg = DEFAULTS) {
     external_org: Boolean(code) && Boolean(organizer) && !isInternal(organizer, domains),
     clients: clients.map((a) => ({ email: a.email.toLowerCase(), name: a.displayName || null, response: a.responseStatus || null })),
     html_link: ev.htmlLink || null,
+    internal_count: domainCount([...attendees.map((a) => a.email), me], cfg.internal_meeting_domain),
   };
 }
 
@@ -178,8 +184,11 @@ export function auditMeetings({ scheduled, presences, executives, cfg = DEFAULTS
     byConfAll.get(p.conference_id).push(p);
   }
   const altLink = new Map();
+  const isInternalMeeting = (x, evs) =>
+    cfg.internal_meeting_max > 0 &&
+    Math.max(x.internal_count || 0, domainCount(evs.map((p) => p.identifier), cfg.internal_meeting_domain)) > cfg.internal_meeting_max;
   for (const x of started) {
-    if (matched.get(x).length || x.link_kind === "externo") continue;
+    if (matched.get(x).length || x.link_kind === "externo" || isInternalMeeting(x, [])) continue;
     const me = x.executive_email.toLowerCase();
     const start = Date.parse(x.start_at);
     const wLo = start - 15 * MIN;
@@ -221,6 +230,11 @@ export function auditMeetings({ scheduled, presences, executives, cfg = DEFAULTS
     const alt = altLink.get(s) || null;
     const recent = t - end < cfg.pending_hours * 3600e3;
 
+    if (isInternalMeeting(s, events)) {
+      const n = Math.max(s.internal_count || 0, domainCount(events.map((p) => p.identifier), cfg.internal_meeting_domain));
+      rows.push({ ...base, status: "INTERNA", details: { reason: `reunião interna (${n} pessoas @${cfg.internal_meeting_domain})` } });
+      continue;
+    }
     if (s.link_kind === "externo" || (s.external_org && !events.length)) {
       rows.push({ ...base, status: "SEM_DADOS", details: { reason: s.link_kind === "externo" ? "outra plataforma" : "Meet de outra organização" } });
       continue;
@@ -298,6 +312,7 @@ export function auditMeetings({ scheduled, presences, executives, cfg = DEFAULTS
     const exec = execByEmail.get(list[0].organizer_email.toLowerCase());
     const m = measure(list, exec.email, cfg);
     if (!m.C.length || !m.E.length) continue;
+    if (cfg.internal_meeting_max > 0 && domainCount(list.map((p) => p.identifier), cfg.internal_meeting_domain) > cfg.internal_meeting_max) continue;
     const first = Math.min(...list.map((p) => Date.parse(p.joined_at)));
     const last = Math.max(...list.map((p) => Date.parse(p.left_at)));
     rows.push({

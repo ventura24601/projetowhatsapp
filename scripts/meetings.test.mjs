@@ -161,6 +161,24 @@ test("link gerado pelo executivo: ninguém no link da agenda, executivo com clie
   assert.equal(run([pres(EXEC.email, "10:02", "10:45", { conference_id: "minha", meeting_code: "zzzzzzzzzz" })])[0].status, "NINGUEM_ENTROU");
 });
 
+test("reunião interna: mais de 4 pessoas @icommarketing (na agenda ou na sala) sai das métricas", () => {
+  const IC = { ...ALL, internal_domains: ["icomtv.com.br", "icommarketing.com.br"] };
+  const ic = (n) => `p${n}@icommarketing.com.br`;
+  const ev = {
+    id: "t1", status: "confirmed", summary: "Treinamento", hangoutLink: "https://meet.google.com/abc-defg-hij",
+    start: { dateTime: "2026-11-25T10:00:00-03:00" }, end: { dateTime: "2026-11-25T11:00:00-03:00" }, organizer: { email: ic(0) },
+    attendees: [EXEC.email, ic(1), ic(2), ic(3), ic(4), ic(5)].map((email) => ({ email, self: email === EXEC.email })),
+  };
+  assert.equal(scheduledFromEvent(ev, EXEC.email, IC).internal_count, 5);
+  const audit = (sc, ps) => auditMeetings({ scheduled: sc, presences: ps, executives: [EXEC], cfg: IC, now: NOW });
+  assert.equal(audit([sched({ internal_count: 5 })], [])[0].status, "INTERNA"); // pela agenda, mesmo sem ninguém na sala
+  assert.equal(audit([sched({ internal_count: 4 })], [])[0].status, "NINGUEM_ENTROU"); // 4 não passa do limite
+  const sala = [1, 2, 3, 4, 5].map((i) => pres(ic(i), "10:00", "10:30"));
+  assert.equal(audit([sched({ internal_count: 1 })], [pres(EXEC.email, "10:00", "10:30"), ...sala])[0].status, "INTERNA"); // pela sala
+  // fora da agenda com 5 pessoas @icommarketing não aparece
+  assert.equal(audit([], [pres(EXEC.email, "15:00", "15:30", { conference_id: "c9", meeting_code: "zz" }), ...sala.map((p) => ({ ...p, conference_id: "c9", meeting_code: "zz", joined_at: T("15:00"), left_at: T("15:30") }))]).length, 0);
+});
+
 test("reunião fora da agenda: criada pelo executivo, com cliente, sem evento", () => {
   const rows = run([
     pres(EXEC.email, "15:00", "15:40", { conference_id: "conf9", meeting_code: "zzzzzzzzzz" }),
@@ -253,6 +271,17 @@ test("banco: grava presenças, agenda e auditoria de forma idempotente; config p
   assert.equal((await rpc(db, "meet_dash", { p_from: from, p_to: to, p_team: "redes" })).meetings.length, 3);
   await rpc(db, "meet_admin_save_settings", { p: { all_meetings: false } });
   assert.equal((await rpc(db, "meet_runtime")).settings.all_meetings, false);
+  const intl = { ...row, audit_key: `${ex.id}|ev4`, event_id: "ev4", start_at: T("17:00"), end_at: T("18:00"), status: "INTERNA", together_min: 0 };
+  await rpc(db, "meet_save_audit", { p_from: from, p_to: to, p: [row, miss, sd, intl] });
+  const d2 = await rpc(db, "meet_dash", { p_from: from, p_to: to });
+  assert.equal(d2.team.agendadas, 3); // a interna não conta
+  assert.equal(d2.meetings.length, 3);
+  assert.equal(d2.sync.internal, 1);
+  assert.equal((await rpc(db, "meet_week", { p_from: from, p_to: to })).length, 3);
+  await rpc(db, "meet_admin_save_settings", { p: { internal_meeting_max: 6, internal_meeting_domain: " IcomMarketing.com.br " } });
+  const rs = (await rpc(db, "meet_runtime")).settings;
+  assert.equal(rs.internal_meeting_max, 6);
+  assert.equal(rs.internal_meeting_domain, "icommarketing.com.br");
   const adm = await rpc(db, "meet_admin_get");
   assert.equal(adm.executives[0].team, "redes");
   assert.equal(adm.executives[0].meetings_30d >= 0, true);
