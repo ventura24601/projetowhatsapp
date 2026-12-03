@@ -370,14 +370,14 @@ function MeetSettings() {
   if (d.error) return <ErrorBox error={d.error} />;
   if (!d.data) return <Empty>Carregando…</Empty>;
   const s = d.data.settings;
-  const v = f || { ...s, internal_domains: s.internal_domains.join("\n"), recipients: s.recipients.join("\n") };
+  const v = f || { ...s, internal_domains: s.internal_domains.join("\n") };
   const set = (patch) => setF({ ...v, ...patch });
 
   async function save(e) {
     e.preventDefault();
     setSaving(true);
     try {
-      await rpc("meet_admin_save_settings", { p: { ...v, internal_domains: splitList(v.internal_domains), recipients: splitList(v.recipients) } });
+      await rpc("meet_admin_save_settings", { p: { internal_domains: splitList(v.internal_domains), late_tolerance_min: v.late_tolerance_min, min_meeting_min: v.min_meeting_min, match_before_min: v.match_before_min, match_after_min: v.match_after_min } });
       setF(null);
       d.reload();
       setMsg("Configuração salva.");
@@ -393,8 +393,8 @@ function MeetSettings() {
     <>
       <p className="note">
         Cruza a agenda de cada executivo com o log de presença do Google Meet (só metadados: quem entrou, quando e por quanto
-        tempo — nada é gravado). Sincroniza todo dia às 7h (reprocessando 3 dias) e envia o relatório da semana anterior
-        toda segunda às 8h.
+        tempo — nada é gravado). Sincroniza todo dia às 7h (reprocessando 3 dias). O acompanhamento fica na página
+        Reuniões do menu.
       </p>
       <div className="grid g2">
         <Card title={`${execs.filter((x) => x.active).length} executivos monitorados`} action={<button className="btn" onClick={() => setEdit(EMPTY_EXEC)}>+ Novo executivo</button>}>
@@ -418,7 +418,6 @@ function MeetSettings() {
           )}
           <div className="sub" style={{ marginTop: 12 }}>
             Última sincronização: {logLine(s.last_sync_at, s.last_sync_result)}<br />
-            Último relatório: {logLine(s.last_report_at, s.last_report_result)}<br />
             Presenças no banco: {fmtNum(d.data.presences)}
           </div>
         </Card>
@@ -429,25 +428,6 @@ function MeetSettings() {
               <textarea className="input mono" rows="3" value={v.internal_domains} onChange={(e) => set({ internal_domains: e.target.value })} />
               <span className="sub">Convidados desses domínios são funcionários, não clientes.</span>
             </label>
-            <label>Destinatários do relatório (WhatsApp, um por linha)
-              <textarea className="input mono" rows="3" placeholder="11999998888" value={v.recipients} onChange={(e) => set({ recipients: e.target.value })} />
-            </label>
-            <div className="row wrap">
-              <label>Enviar por
-                <select className="input" value={v.delivery} onChange={(e) => set({ delivery: e.target.value })}>
-                  <option value="zapi">WhatsApp (Z-API)</option>
-                  <option value="webhook">Webhook do relatório (n8n)</option>
-                </select>
-              </label>
-              {v.delivery === "zapi" && (
-                <label>Número que envia
-                  <select className="input" value={v.send_instance} onChange={(e) => set({ send_instance: e.target.value })}>
-                    <option value="black">Black</option>
-                    <option value="redes">Redes</option>
-                  </select>
-                </label>
-              )}
-            </div>
             <div className="row wrap">
               <label>Tolerância de atraso (min)<input className="input" type="number" min="0" value={v.late_tolerance_min} onChange={(e) => set({ late_tolerance_min: e.target.value })} /></label>
               <label>Tempo mínimo juntos (min)<input className="input" type="number" min="1" value={v.min_meeting_min} onChange={(e) => set({ min_meeting_min: e.target.value })} /></label>
@@ -456,7 +436,6 @@ function MeetSettings() {
               <label>Janela antes do início (min)<input className="input" type="number" min="0" value={v.match_before_min} onChange={(e) => set({ match_before_min: e.target.value })} /></label>
               <label>Janela depois do fim (min)<input className="input" type="number" min="0" value={v.match_after_min} onChange={(e) => set({ match_after_min: e.target.value })} /></label>
             </div>
-            <label className="check"><input type="checkbox" checked={v.report_enabled} onChange={(e) => set({ report_enabled: e.target.checked })} /> Enviar relatório semanal (segunda 8h)</label>
             <div className="form-actions"><button className="btn" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</button></div>
           </form>
         </Card>

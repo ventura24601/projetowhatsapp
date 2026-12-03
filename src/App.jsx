@@ -14,6 +14,7 @@ import Alerts from "./views/Alerts.jsx";
 import Calibration from "./views/Calibration.jsx";
 import Helpdesk from "./views/Helpdesk.jsx";
 import Tickets from "./views/Tickets.jsx";
+import Meetings from "./views/Meetings.jsx";
 
 const VIEWS = [
   { id: "geral", icon: "📊", label: "Visão geral", C: Overview },
@@ -23,6 +24,7 @@ const VIEWS = [
   { id: "time", icon: "👥", label: "Equipe", C: Team },
   { id: "calib", icon: "🎯", label: "Calibragem", C: Calibration },
   { id: "helpdesk", icon: "🛟", label: "Helpdesk", C: Helpdesk },
+  { id: "reunioes", icon: "📅", label: "Reuniões", C: Meetings },
   { id: "grupos", icon: "💬", label: "Grupos", C: Groups },
   { id: "conv", icon: "🗂️", label: "Atendimentos", C: Conversations },
   { id: "ia", icon: "✨", label: "Análise (IA)", C: Insights },
@@ -147,11 +149,13 @@ function Shell() {
           <button className="btn ghost menu" onClick={() => setNavOpen(true)} aria-label="Menu">☰</button>
           <h1>{VIEWS.find((v) => v.id === view)?.label}</h1>
           <div className="filters">
-            <Seg
-              value={inst}
-              onChange={setInst}
-              options={[{ value: "", label: "Todos" }, ...(instances.data || []).map((i) => ({ value: i.slug, label: i.name }))]}
-            />
+            {view !== "reunioes" && (
+              <Seg
+                value={inst}
+                onChange={setInst}
+                options={[{ value: "", label: "Todos" }, ...(instances.data || []).map((i) => ({ value: i.slug, label: i.name }))]}
+              />
+            )}
             {view !== "pend" && view !== "config" && (
               <>
                 <Seg value={period} onChange={setPeriod} options={PERIODS} />

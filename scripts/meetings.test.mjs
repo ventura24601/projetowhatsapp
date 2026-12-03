@@ -186,6 +186,17 @@ test("banco: grava presenças, agenda e auditoria de forma idempotente; config p
   const week = await rpc(db, "meet_week", { p_from: from, p_to: to });
   assert.equal(week.length, 1);
   assert.equal(week[0].executive, "Ana Exec");
+  const miss = { ...row, audit_key: `${ex.id}|ev2`, event_id: "ev2", start_at: T("14:00"), end_at: T("15:00"), status: "NINGUEM_ENTROU", together_min: 0 };
+  const sd = { ...row, audit_key: `${ex.id}|ev3`, event_id: "ev3", start_at: T("16:00"), end_at: T("17:00"), status: "SEM_DADOS", together_min: 0 };
+  await rpc(db, "meet_save_audit", { p_from: from, p_to: to, p: [row, miss, sd] });
+  const dash = await rpc(db, "meet_dash", { p_from: from, p_to: to });
+  assert.equal(dash.team.agendadas, 3);
+  assert.equal(dash.team.faltas, 1);
+  assert.equal(dash.team.presenca, 50);
+  assert.equal(dash.executives[0].name, "Ana Exec");
+  assert.equal(dash.executives[0].faltas, 1);
+  assert.equal(dash.meetings.length, 3);
+  assert.equal(dash.by_day[0].faltas, 1);
   const adm = await rpc(db, "meet_admin_get");
   assert.equal(adm.executives[0].meetings_30d >= 0, true);
 });

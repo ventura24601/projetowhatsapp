@@ -287,3 +287,13 @@ input[type="color"] { width: 26px; height: 26px; border: 0; padding: 0; backgrou
 .alert.tk-resolvido, .alert.tk-descartado { opacity: .75; }
 .alert.tk-aberto { border-left-color: var(--red); }
 .alert.tk-andamento { border-left-color: var(--amb); }
+/* Reuniões */
+.mt-stack { width: 100%; max-width: 28px; display: flex; flex-direction: column; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.mt-stack > span { display: block; min-height: 2px; flex-basis: 0; }
+.mt-r { background: var(--grn); }
+.mt-f { background: var(--red); }
+.mt-o { background: #b8bdc9; }
+.mt-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.mt-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+.mt-people { margin: 0 0 6px; padding-left: 18px; }
+.nowrap { white-space: nowrap; }

@@ -126,5 +126,62 @@ export async function seedDemo(db, { days = 14 } = {}) {
       },
     });
   }
+  await seedMeetings(db, days);
   return { messages: events.length, analyzed: convs.length };
+}
+
+// Reuniões simuladas dos executivos (página Reuniões).
+const EXECS = [
+  { name: "Rafael Torres", email: "rafael@icomtv.com.br", miss: 0.04 },
+  { name: "Juliana Alves", email: "juliana@icomtv.com.br", miss: 0.12 },
+  { name: "Marcos Vieira", email: "marcos@icomtv.com.br", miss: 0.25 },
+];
+const MEET_CLIENTS = ["Clínica Sorriso", "Odonto Prime", "Instituto Visão", "Clínica Bem Estar", "Dermacare", "OrtoVida", "Clínica Vitta", "Hospital Dia"];
+async function seedMeetings(db, days) {
+  const now = Date.now();
+  const rows = [];
+  for (const e of EXECS) {
+    const { id } = await rpc(db, "meet_admin_save_executive", { p: { name: e.name, email: e.email } });
+    for (let d = days; d >= 0; d--) {
+      const day = new Date(now - d * 864e5);
+      const dow = new Date(day.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" })).getDay();
+      if (dow === 0 || dow === 6) continue;
+      const n = Math.floor(between(1, 4));
+      for (let k = 0; k < n; k++) {
+        const ymd = day.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+        const hour = 9 + k * 2 + Math.floor(between(0, 2));
+        const start = new Date(`${ymd}T${String(hour).padStart(2, "0")}:00:00-03:00`);
+        if (start.getTime() > now) continue;
+        const end = new Date(start.getTime() + 3600e3);
+        const r = rand();
+        let status = "REALIZADA";
+        if (now - end.getTime() < 6 * 3600e3 && r < 0.5) status = "PENDENTE";
+        else if (r < e.miss) status = rand() < 0.5 ? "EXECUTIVO_FALTOU" : "NINGUEM_ENTROU";
+        else if (r < e.miss + 0.07) status = "CLIENTE_FALTOU";
+        else if (r < e.miss + 0.12) status = "CURTA";
+        else if (r < e.miss + 0.15) status = "SEM_DADOS";
+        else if (r > 0.96) status = "REALIZADA_FORA_DA_AGENDA";
+        const client = pick(MEET_CLIENTS);
+        const late = status === "REALIZADA" && rand() < e.miss + 0.08;
+        const lateMin = late ? Math.round(between(11, 25)) : Math.round(between(0, 4));
+        const joined = ["REALIZADA", "CURTA", "CLIENTE_FALTOU", "REALIZADA_FORA_DA_AGENDA"].includes(status);
+        const together = status === "REALIZADA" || status === "REALIZADA_FORA_DA_AGENDA" ? Math.round(between(25, 58)) : status === "CURTA" ? Math.round(between(2, 9)) : 0;
+        rows.push({
+          audit_key: `${id}|demo${rows.length}`, executive_id: id, event_id: status === "REALIZADA_FORA_DA_AGENDA" ? null : `demo${rows.length}`,
+          start_at: start.toISOString(), end_at: end.toISOString(),
+          title: status === "REALIZADA_FORA_DA_AGENDA" ? "(fora da agenda)" : `Reunião ${pick(["de alinhamento", "de resultados", "de onboarding", "mensal"])} — ${client}`,
+          clients: `Responsável ${client}`, status, late, late_min: joined ? lateMin : null,
+          exec_joined_at: joined ? new Date(start.getTime() + lateMin * 60e3).toISOString() : null, together_min: together,
+          details: status === "SEM_DADOS" ? { reason: "outra plataforma" } : {
+            participants: [
+              ...(joined ? [{ name: e.name, kind: "executivo", minutes: together || 15 }] : []),
+              ...(status !== "CLIENTE_FALTOU" && status !== "NINGUEM_ENTROU" && status !== "PENDENTE" ? [{ name: `Responsável ${client}`, kind: "cliente", minutes: together || 12 }] : []),
+            ],
+          },
+        });
+      }
+    }
+  }
+  await rpc(db, "meet_save_audit", { p_from: new Date(now - (days + 1) * 864e5).toISOString(), p_to: new Date(now + 864e5).toISOString(), p: rows });
+  await rpc(db, "meet_log", { p_kind: "sync", p_result: { presences: 0, scheduled: rows.length, audited: rows.length, demo: true } });
 }

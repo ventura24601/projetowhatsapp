@@ -3,8 +3,8 @@
 //
 //   npm run reunioes -- teste --exec fulano@icomtv.com.br [--dias 7] [--dominios icomtv.com.br,outro.com.br] [--raw]
 //       Dry-run: busca log do Meet + agenda, cruza e imprime a tabela. NÃO grava nem envia nada.
-//   npm run relatorio_reunioes -- --semana 2026-11-24 [--enviar]
-//       Gera o relatório da semana que contém a data (padrão: semana anterior). Só envia com --enviar.
+//   npm run relatorio_reunioes -- --semana 2026-11-24
+//       Imprime o resumo da semana que contém a data (padrão: semana anterior). Não envia nada.
 //   npm run reunioes -- sync [--dias 3]
 //       Mesma sincronização da rotina diária (grava no banco).
 import { syncMeetings, weeklyReport } from "../netlify/lib/meetings/index.mjs";
@@ -62,10 +62,8 @@ async function teste() {
 
 async function relatorio() {
   const week = flag("semana");
-  const send = Boolean(flag("enviar"));
-  const r = await weeklyReport(adminRpc, { week: week === true ? undefined : week, send });
-  r.messages.forEach((m, i) => console.log(`\n----- mensagem ${i + 1}/${r.messages.length} -----\n${m}`));
-  console.log(send ? `\nEnvio: ${JSON.stringify(r.delivery)}` : "\n(não enviado — use --enviar para mandar no WhatsApp)");
+  const r = await weeklyReport(adminRpc, { week: week === true ? undefined : week });
+  console.log(r.messages.join("\n\n"));
 }
 
 async function sync() {
