@@ -2,6 +2,7 @@
 // 7 critérios são avaliados pela IA a partir das mensagens do atendente no período (com a mensagem anterior
 // como contexto); "Velocidade de resposta" é calculada a partir do tempo de resposta e do SLA.
 import Anthropic from "@anthropic-ai/sdk";
+import { PAUSED, aiPaused } from "./ai-pause.mjs";
 
 const MODEL = () => process.env.ANTHROPIC_CALIBRATION_MODEL || process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
 
@@ -141,6 +142,7 @@ export function parseCalibration(message, meta, batchId) {
 // Envia um lote com um pedido por atendente que escreveu pelo menos 5 mensagens nos últimos `days` dias.
 export async function submitCalibrationBatch(rpc, { days = 30 } = {}) {
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) return { ok: false, error: "ANTHROPIC_API_KEY não configurada" };
+  if (await aiPaused(rpc)) return PAUSED;
   const open = (await rpc("ai_batch_open", { p_kind: "calibragem" })) ?? [];
   if (open.length) return { ok: true, submitted: 0, skipped: "já existe uma calibragem em andamento", batch: open[0].id };
   const cand = await rpc("ai_calibration_candidates", { p_days: days });

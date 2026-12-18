@@ -1,5 +1,6 @@
 // Análise de atendimentos com Claude: categoria, sentimento, resolução, qualidade do time, FAQ.
 import Anthropic from "@anthropic-ai/sdk";
+import { PAUSED, aiPaused } from "./ai-pause.mjs";
 import { parseCaseDecision } from "./cases.mjs";
 import { parseCalibration } from "./calibration.mjs";
 
@@ -131,6 +132,7 @@ const noKey = () => !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUT
 // Roda às 11h e às 16h (e pelo botão do painel). Não envia se já houver lote em andamento.
 export async function submitAnalysisBatch(rpc, { limit = 1000, idleMinutes = 60, model = DEFAULT_MODEL } = {}) {
   if (noKey()) return { ok: false, error: "ANTHROPIC_API_KEY não configurada" };
+  if (await aiPaused(rpc)) return PAUSED;
   const open = (await rpc("ai_batch_open", { p_kind: "analise" })) ?? [];
   if (open.length) return { ok: true, submitted: 0, skipped: "já existe um lote em andamento", batch: open[0].id };
 

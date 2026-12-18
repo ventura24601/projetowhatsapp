@@ -297,3 +297,11 @@ input[type="color"] { width: 26px; height: 26px; border: 0; padding: 0; backgrou
 .mt-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
 .mt-people { margin: 0 0 6px; padding-left: 18px; }
 .nowrap { white-space: nowrap; }
+/* Pausa da IA */
+.ai-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #cdd4e6; font-weight: 700; margin-top: 4px; }
+.ai-status span { display: flex; align-items: center; gap: 8px; }
+.ai-status i { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 3px rgba(61, 220, 132, .2); }
+.ai-status.off i { background: var(--amb); box-shadow: 0 0 0 3px rgba(208, 138, 22, .25); }
+.ai-status button { all: unset; cursor: pointer; padding: 3px 8px; border: 1px solid var(--navline); border-radius: 6px; color: var(--navtext); font-weight: 700; font-size: 11px; }
+.ai-status button:disabled { opacity: .5; cursor: default; }
+.ai-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }

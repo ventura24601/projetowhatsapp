@@ -22,7 +22,9 @@ export default function CasesCard({ ctx }) {
       const r = await reviewCasesNow();
       setRun({
         busy: false,
-        msg: r.skipped
+        msg: r.paused
+          ? "A IA está pausada. Retome no menu lateral para revisar casos."
+          : r.skipped
           ? "Já há uma revisão em andamento. O resultado aparece aqui em alguns minutos."
           : r.submitted
             ? `${r.submitted} caso(s) enviados para a IA. O resultado aparece aqui em alguns minutos.`

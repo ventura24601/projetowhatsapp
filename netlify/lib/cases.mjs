@@ -9,6 +9,7 @@
 //      ou o time pediu algo ao cliente e ele não respondeu (próximo passo = cliente).
 //   4. Confiança: alta (evidência explícita), média (forte indício), baixa (ambíguo → mantém aberto).
 import Anthropic from "@anthropic-ai/sdk";
+import { PAUSED, aiPaused } from "./ai-pause.mjs";
 import { DEFAULT_MODEL, buildTranscript } from "./analyze.mjs";
 
 const SYSTEM = `Você revisa casos de atendimento ao cliente em grupos de WhatsApp de uma agência de marketing brasileira.
@@ -108,6 +109,7 @@ export async function submitCaseBatch(rpc, { limit = 1000, days = 30 } = {}) {
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
     return { ok: false, error: "ANTHROPIC_API_KEY não configurada" };
   }
+  if (await aiPaused(rpc)) return PAUSED;
   const open = (await rpc("ai_batch_open", { p_kind: "casos" })) ?? [];
   if (open.length) return { ok: true, submitted: 0, skipped: "já existe uma revisão em andamento", batch: open[0].id };
   const items = (await rpc("ai_case_candidates", { p_limit: limit, p_days: days })) ?? [];

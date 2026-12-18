@@ -17,7 +17,9 @@ export default function Insights({ ctx }) {
     setRun({ busy: true, msg: null });
     try {
       const r = await analyzeNow();
-      const msg = r.skipped
+      const msg = r.paused
+        ? "A IA está pausada. Retome no menu lateral para enviar análises."
+        : r.skipped
         ? "Já há um lote em análise. Os resultados aparecem quando ele terminar."
         : r.submitted
           ? `${r.submitted} atendimento(s) enviados para análise. Os resultados costumam aparecer em até 1 hora.`

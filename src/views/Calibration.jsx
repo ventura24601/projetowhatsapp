@@ -43,7 +43,7 @@ export default function Calibration({ ctx }) {
     setMsg(null);
     try {
       const r = await calibrateNow();
-      setMsg(r.submitted ? `Calibragem de ${r.submitted} atendente(s) enviada. O resultado chega em alguns minutos.` : r.skipped || "Nada para calibrar.");
+      setMsg(r.paused ? "A IA está pausada. Retome no menu lateral para calibrar." : r.submitted ? `Calibragem de ${r.submitted} atendente(s) enviada. O resultado chega em alguns minutos.` : r.skipped || "Nada para calibrar.");
       cal.reload();
     } catch (e) {
       setErr(e.message);

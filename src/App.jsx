@@ -72,6 +72,21 @@ function Shell() {
   const pending = useData(() => rpc("dash_pending", { p_instance: inst || null }), [inst], { refreshMs: 60000 });
   const alerts = useData(() => rpc("dash_alerts", { p_instance: inst || null }), [inst], { refreshMs: 120000 });
   const tickets = useData(() => rpc("dash_tickets", { p_instance: inst || null }), [inst], { refreshMs: 120000 });
+  const ai = useData(() => rpc("ai_status"), [], { refreshMs: 120000 });
+  const [aiBusy, setAiBusy] = useState(false);
+  async function toggleAi() {
+    const pause = !ai.data?.paused;
+    if (pause && !confirm("Pausar a IA? Nenhuma análise, revisão de casos ou calibragem nova será enviada até você retomar.")) return;
+    setAiBusy(true);
+    try {
+      await rpc("set_ai_paused", { p_paused: pause });
+      ai.reload();
+    } catch (e) {
+      alert(`Não foi possível ${pause ? "pausar" : "retomar"} a IA: ${e.message}`);
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   useEffect(() => {
     const onHash = () => {
@@ -101,6 +116,7 @@ function Shell() {
     reloadPending: pending.reload,
     reloadAlerts: alerts.reload,
     reloadTickets: tickets.reload,
+    aiPaused: Boolean(ai.data?.paused),
     go: (v) => { setView(v); setNavOpen(false); },
   };
   if (!DEMO && me.data && !me.data.role) return <NoAccess email={me.data.email} />;
@@ -134,6 +150,14 @@ function Shell() {
               {i.name}
             </div>
           ))}
+          <div className={`ai-status ${ai.data?.paused ? "off" : ""}`}>
+            <span><i />{ai.data?.paused ? "IA pausada" : "IA ativa"}</span>
+            {ctx.isAdmin && (
+              <button onClick={toggleAi} disabled={aiBusy || !ai.data}>
+                {aiBusy ? "…" : ai.data?.paused ? "▶ Retomar" : "⏸ Pausar"}
+              </button>
+            )}
+          </div>
           <div className="foot-row">
             {!DEMO && <button onClick={() => setPwOpen(true)}>Trocar senha</button>}
             {!DEMO && <button onClick={() => supabase.auth.signOut()}>Sair</button>}
@@ -167,6 +191,17 @@ function Shell() {
             )}
           </div>
         </div>
+        {ai.data?.paused && (
+          <div className="callout warnbox ai-banner">
+            <span>
+              ⏸ <b>IA pausada</b>{ai.data.paused_by ? ` por ${ai.data.paused_by}` : ""}
+              {ai.data.paused_at ? ` em ${new Date(ai.data.paused_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : ""}.
+              Análise das 18h, revisão de casos das 7h e calibragem de segunda não estão sendo enviadas. Métricas, alertas e
+              chamados automáticos continuam funcionando.
+            </span>
+            {ctx.isAdmin && <button className="btn small" onClick={toggleAi} disabled={aiBusy}>▶ Retomar IA</button>}
+          </div>
+        )}
         <Current ctx={ctx} pending={pending} />
       </main>
     </div>

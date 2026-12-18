@@ -488,3 +488,32 @@ test("mensagens ignoradas: relatório automático fica fora de tudo; mudar a lis
   assert.deepEqual(t2, ["sistema", "cliente", "sistema", "cliente", "atendente"]);
   assert.equal((await rpc(db, "ignore_overview")).samples.length >= 0, true);
 });
+
+test("pausa da IA: admin pausa e retoma; rotinas de IA não enviam nada enquanto pausada", async () => {
+  const { createLocalDb, asUser, rpc, DEMO_USER } = await import("./pg-local.mjs");
+  const { submitAnalysisBatch } = await import("../netlify/lib/analyze.mjs");
+  const { submitCaseBatch } = await import("../netlify/lib/cases.mjs");
+  const { submitCalibrationBatch } = await import("../netlify/lib/calibration.mjs");
+  const db = await createLocalDb();
+  await asUser(db, DEMO_USER);
+  await rpc(db, "whoami");
+  assert.equal((await rpc(db, "ai_status")).paused, false);
+  const on = await rpc(db, "set_ai_paused", { p_paused: true });
+  assert.equal(on.paused, true);
+  assert.ok(on.paused_at);
+  const call = (fn, args) => rpc(db, fn, args);
+  const key = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = key || "teste";
+  try {
+    for (const submit of [submitAnalysisBatch, submitCaseBatch, submitCalibrationBatch]) {
+      const r = await submit(call);
+      assert.equal(r.paused, true);
+      assert.equal(r.submitted, 0);
+    }
+  } finally {
+    if (key === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = key;
+  }
+  const off = await rpc(db, "set_ai_paused", { p_paused: false });
+  assert.equal(off.paused, false);
+  assert.equal(off.paused_at, null);
+});
